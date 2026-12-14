@@ -2,6 +2,7 @@
 
 import { createSupabaseServerClient } from '@portal/db/server'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import type { ActionState } from '@/lib/admin/academic-actions'
 import { requireUser } from '@/lib/auth/session'
 import { LODGING, type Lodging, PARTICIPATION, type Participation, TRAVEL, type Travel } from './model'
@@ -67,6 +68,7 @@ function responsible(fd: FormData, k: string): { f: string | null; o: string | n
 function fail(error: { code?: string; message: string } | null) {
   if (!error) return
   if (error.code === '42501') throw new Error('Só o Admin edita professores e logística.')
+  if (error.code === '22023') throw new Error(error.message)
   if (error.code === '23514') throw new Error('Confira as datas (saída depois da chegada; check-out depois do check-in) e os links (https://).')
   throw new Error('Não foi possível salvar.')
 }
@@ -88,8 +90,6 @@ export async function saveLogistics(_: ActionState, fd: FormData): Promise<Actio
       travel: oneOf<Travel>(str(fd, 'passagem', 30), TRAVEL, 'a_providenciar'),
       travel_arrival: dateTime(fd, 'chegada'),
       travel_departure: dateTime(fd, 'saida'),
-      travel_locator: opt(fd, 'localizador', 100),
-      travel_receipt_url: link(fd, 'passagem_comprovante'),
       travel_responsible_id: tr.f,
       travel_responsible_ops_id: tr.o,
       travel_waiting_on: opt(fd, 'passagem_aguardando', 200),
@@ -98,15 +98,21 @@ export async function saveLogistics(_: ActionState, fd: FormData): Promise<Actio
       lodging_name: opt(fd, 'hotel', 200),
       check_in: date(fd, 'check_in'),
       check_out: date(fd, 'check_out'),
-      lodging_locator: opt(fd, 'reserva', 100),
-      lodging_receipt_url: link(fd, 'hospedagem_comprovante'),
       lodging_responsible_id: lr.f,
       lodging_responsible_ops_id: lr.o,
       lodging_waiting_on: opt(fd, 'hospedagem_aguardando', 200),
       lodging_notes: opt(fd, 'hospedagem_obs', 1000),
       notes: opt(fd, 'obs', 1000),
     }
-    const { error } = await db.from('module_faculty_logistics').upsert(row, { onConflict: 'module_id,faculty_id' })
+    // Localizador, reserva e comprovantes ficam numa tabela só do Admin; a função grava as duas partes numa única
+    // transação (se uma falhar, nada é gravado).
+    const restricted = {
+      travel_locator: opt(fd, 'localizador', 100),
+      travel_receipt_url: link(fd, 'passagem_comprovante'),
+      lodging_locator: opt(fd, 'reserva', 100),
+      lodging_receipt_url: link(fd, 'hospedagem_comprovante'),
+    }
+    const { error } = await db.rpc('save_module_logistics', { p_row: row, p_restricted: restricted })
     fail(error)
     return 'Logística salva.'
   })
@@ -125,4 +131,46 @@ export async function saveFacultyContact(_: ActionState, fd: FormData): Promise<
     fail(error)
     return 'Contato salvo.'
   })
+}
+
+/**
+ * Edição em vários módulos: aplica numa única transação (função do banco) o que a prévia mostrou. A quantidade
+ * confirmada precisa bater com a do banco no momento de gravar; sobrescrever registros já preenchidos exige a
+ * confirmação específica. Qualquer erro desfaz tudo.
+ */
+export async function applyLogisticsBulk(_: ActionState, fd: FormData): Promise<ActionState> {
+  let facultyId = ''
+  let applied = 0
+  const result = await run(async (db) => {
+    facultyId = str(fd, 'professor', 40)
+    if (!isId(facultyId)) throw new Error('Professor inválido.')
+    const modules = [...new Set(fd.getAll('m').map(String).filter(isId))]
+    if (!modules.length) throw new Error('Escolha ao menos um módulo.')
+    const participation = str(fd, 'participacao', 20)
+    const travel = str(fd, 'passagem', 30)
+    const lodging = str(fd, 'hospedagem', 30)
+    const overwrite = str(fd, 'sobrescrever', 1) === '1'
+    const expected = Number(str(fd, 'quantidade', 6))
+    const overwriteCount = Number(str(fd, 'sobrescritos', 6))
+    if (!Number.isInteger(expected) || expected < 1) throw new Error('Nada a aplicar.')
+    if (fd.get('confirmo') !== '1') throw new Error(`Marque a confirmação das ${expected} alterações.`)
+    if (overwrite && overwriteCount > 0 && fd.get('confirmo_sobrescrever') !== '1')
+      throw new Error('Confirme que deseja sobrescrever os registros já preenchidos.')
+    const { data, error } = await db.rpc('logistics_bulk_apply', {
+      p_faculty_id: facultyId,
+      p_module_ids: modules,
+      p_participation: (PARTICIPATION as readonly string[]).includes(participation) ? (participation as Participation) : null,
+      p_travel: (TRAVEL as readonly string[]).includes(travel) ? (travel as Travel) : null,
+      p_lodging: (LODGING as readonly string[]).includes(lodging) ? (lodging as Lodging) : null,
+      p_overwrite: overwrite,
+      p_expected: expected,
+    })
+    if (error?.code === '40001') throw new Error('A situação mudou desde a prévia. Gere a prévia de novo antes de confirmar.')
+    fail(error)
+    applied = data ?? 0
+    return `${applied} ${applied === 1 ? 'registro atualizado' : 'registros atualizados'}.`
+  })
+  if (!result || result.erro) return result
+  revalidatePath(`/admin/professores/${facultyId}`)
+  redirect(`/admin/professores/${facultyId}?lote=${applied}`)
 }

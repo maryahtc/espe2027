@@ -1,0 +1,118 @@
+# Backup diário do Portal Conexo: banco (lógico, completo) + arquivos do Storage, com TESTE DE RESTAURAÇÃO isolado
+# a cada execução e o pacote CIFRADO (age) guardado como artefato do GitHub por 30 dias.
+#
+# ATENÇÃO — o repositório é PÚBLICO: os logs das execuções são públicos e qualquer pessoa com conta no GitHub pode
+# baixar os artefatos. Por isso: (1) nada é cifrado com chave que esteja aqui — só a chave PÚBLICA age está no
+# GitHub; a privada fica com a Maryah, fora do GitHub; (2) o pacote só é enviado se estiver cifrado; (3) os logs
+# mostram apenas contagens e impressões digitais (hashes), nunca nomes, e-mails ou senhas; (4) a senha do banco é
+# mascarada antes de qualquer comando.
+#
+# Só roda depois de estar na branch PADRÃO do repositório (regra do GitHub para "schedule") e com o ambiente
+# "backup" configurado (segredos e variáveis) — passo a passo em ops/backup/README.md.
+name: Backup diário (Conexo)
+on:
+  schedule:
+    - cron: '17 6 * * *' # todo dia, 03:17 em Brasília
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: backup-conexo
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    # Segredos ficam no AMBIENTE "backup", liberado só para a branch padrão: um workflow em outra branch não lê.
+    environment: backup
+    steps:
+      - name: Conferir configuração (sem mostrar valores)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Segredo SUPABASE_DB_URL ausente no ambiente 'backup'"; exit 1; }
+          case "$RECIPIENT" in age1*) ;; *) echo "::error::Variável BACKUP_AGE_RECIPIENT ausente ou não é chave pública age"; exit 1;; esac
+          # Mascara a senha isoladamente (o GitHub só mascara o segredo inteiro).
+          # Mascara as duas formas: como está na URL (%40…) e decodificada.
+          for pw in "$(python3 -c 'import sys,urllib.parse as u; print(u.urlsplit(sys.argv[1]).password or "")' "$SUPABASE_DB_URL")" \
+                    "$(python3 -c 'import sys,urllib.parse as u; print(u.unquote(u.urlsplit(sys.argv[1]).password or ""))' "$SUPABASE_DB_URL")"; do
+            if [ -n "$pw" ]; then echo "::add-mask::$pw"; fi
+          done
+          echo "Configuração presente."
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.1.0
+      - name: Ferramentas
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client age >/dev/null
+      - name: Banco — backup (somente leitura)
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_CLI: supabase
+        run: ./ops/backup/backup.sh "$RUNNER_TEMP/pacote/banco"
+      - name: Storage — cópia dos arquivos (somente leitura)
+        env:
+          STORAGE_S3_ENDPOINT: ${{ vars.STORAGE_S3_ENDPOINT }}
+          STORAGE_S3_REGION: ${{ vars.STORAGE_S3_REGION }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STORAGE_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STORAGE_S3_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$STORAGE_S3_ENDPOINT" ] || [ -z "$AWS_ACCESS_KEY_ID" ]; then
+            echo "::warning::Cópia do Storage não configurada (chaves S3 ausentes) — só o banco foi salvo."
+            mkdir -p "$RUNNER_TEMP/pacote" && echo "nao-configurado" > "$RUNNER_TEMP/pacote/STORAGE-NAO-COPIADO.txt"
+          else
+            ./ops/backup/storage-backup.sh "$RUNNER_TEMP/pacote/storage"
+          fi
+      - name: Teste de restauração isolado (impressão digital idêntica)
+        env:
+          SUPABASE_CLI: supabase
+        run: ./ops/backup/restore-test.sh "$RUNNER_TEMP/pacote/banco"
+      - name: Cifrar e apagar o original
+        env:
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          name="backup-conexo-$(date -u +%Y%m%dT%H%M%SZ)"
+          tar -C "$RUNNER_TEMP" -czf - pacote | age -r "$RECIPIENT" > "$RUNNER_TEMP/$name.tar.gz.age"
+          rm -rf "$RUNNER_TEMP/pacote"
+          # Garante que o arquivo enviado é mesmo um pacote age (nunca o tar em claro).
+          head -c 21 "$RUNNER_TEMP/$name.tar.gz.age" | grep -q '^age-encryption.org/v1' || { echo "::error::Pacote não está cifrado"; exit 1; }
+          sha256sum "$RUNNER_TEMP/$name.tar.gz.age" | cut -d' ' -f1 > "$RUNNER_TEMP/$name.sha256"
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          {
+            echo "### Backup $name"
+            echo "- Tamanho cifrado: $(du -h "$RUNNER_TEMP/$name.tar.gz.age" | cut -f1)"
+            echo "- SHA-256 do pacote: \`$(cat "$RUNNER_TEMP/$name.sha256")\`"
+            echo "- Restauração isolada: validada (impressão digital idêntica)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: |
+            ${{ runner.temp }}/${{ env.NAME }}.tar.gz.age
+            ${{ runner.temp }}/${{ env.NAME }}.sha256
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+
+  # Aviso de falha: além do e-mail automático do GitHub, abre (ou comenta) uma issue — texto genérico, sem dados.
+  avisar-falha:
+    needs: backup
+    if: failure()
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="Backup diário falhou"
+          n="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&labels=backup&per_page=1" --jq '.[0].number // empty')"
+          body="A rotina de backup de $(date -u +%d/%m/%Y) falhou. Execução: $RUN_URL — ver passo a passo em ops/backup/README.md (seção 'Se o backup falhar')."
+          if [ -n "$n" ]; then gh api "repos/$GITHUB_REPOSITORY/issues/$n/comments" -f body="$body" >/dev/null
+          else gh api "repos/$GITHUB_REPOSITORY/issues" -f title="$title" -f body="$body" -f 'labels[]=backup' >/dev/null; fi

@@ -10,7 +10,7 @@
 // Pré-requisitos: Docker + Supabase local iniciado (`supabase start` em packages/db), Chromium (E2E_CHROMIUM ou
 // /opt/pw-browsers) e `psql` no PATH. Ver e2e/README.md.
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -19,7 +19,7 @@ const DBDIR = path.join(ROOT, 'packages/db')
 const APPDIR = path.join(ROOT, 'apps/aluno')
 const SUITES = path.join(ROOT, 'e2e/suites')
 const PORT = 3001
-const ORDER = ['home', 'registro', 'casos', 'odontograma', 'planejamento', 'producao', 'permissoes', 'simulacao', 'workflows-editor', 'workflows-aluno', 'visao-turma', 'painel-admin', 'pendencias', 'equipe-operacional', 'logistica', 'seguranca-bloco-a']
+const ORDER = ['home', 'registro', 'casos', 'odontograma', 'planejamento', 'producao', 'permissoes', 'simulacao', 'workflows-editor', 'workflows-aluno', 'visao-turma', 'painel-admin', 'pendencias', 'equipe-operacional', 'logistica', 'logistica-lote', 'b3-agenda-indicadores', 'seguranca-bloco-a']
 
 const args = process.argv.slice(2)
 const flags = new Set(args.filter((a) => a.startsWith('--')))
@@ -82,6 +82,39 @@ function resetDb() {
   execFileSync('psql', [env.E2E_DB, '-qAt', '-v', 'ON_ERROR_STOP=1', '-f', path.join(DBDIR, 'seeds/turma-2027.sql')], { stdio: ['ignore', 'ignore', 'pipe'] })
 }
 
+/**
+ * Depois do `db reset` o Postgres reinicia e o PostgREST fica com conexões mortas no pool: as primeiras consultas
+ * falham (400/503, "no connection to the server") e ele reconecta com espera crescente (até ~16 s). Era a causa da
+ * falha intermitente (login aceito pelo Auth, mas o perfil não carregava → volta calada para /entrar). Só segue
+ * quando a API REST responde a uma consulta REAL ao banco 3 vezes seguidas. (Consultar só a raiz /rest/v1/ não
+ * serve: ela responde do cache, sem tocar no banco.)
+ */
+async function waitApi() {
+  const headers = { apikey: env.E2E_SECRET, Authorization: `Bearer ${env.E2E_SECRET}` }
+  const t0 = Date.now()
+  let streak = 0
+  let last = ''
+  while (Date.now() - t0 < 60000) {
+    try {
+      const [rest, auth] = await Promise.all([
+        fetch(`${env.E2E_API}/rest/v1/profiles?select=id&limit=1`, { headers }),
+        fetch(`${env.E2E_API}/auth/v1/health`, { headers }),
+      ])
+      last = `rest ${rest.status}, auth ${auth.status}`
+      streak = rest.ok && auth.ok ? streak + 1 : 0
+    } catch (e) {
+      last = String(e)
+      streak = 0
+    }
+    if (streak >= 3) {
+      if (process.env.E2E_DIAG) process.stdout.write(`[api pronta em ${((Date.now() - t0) / 1000).toFixed(1)}s] `)
+      return
+    }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error(`A API local não ficou pronta após o reset (${last})`)
+}
+
 async function waitServer() {
   for (let i = 0; i < 60; i++) {
     try {
@@ -100,7 +133,9 @@ function freePort() {
 }
 
 freePort()
-const server = spawn('npx', ['next', 'start', '-p', String(PORT)], { cwd: APPDIR, stdio: 'ignore', detached: true })
+// E2E_SERVER_LOG=/caminho: grava a saída do `next start` (diagnóstico). Sem ela, a saída é descartada.
+const serverOut = process.env.E2E_SERVER_LOG ? openSync(process.env.E2E_SERVER_LOG, 'a') : 'ignore'
+const server = spawn('npx', ['next', 'start', '-p', String(PORT)], { cwd: APPDIR, stdio: ['ignore', serverOut, serverOut], detached: true })
 const results = []
 let exit = 0
 try {
@@ -108,6 +143,7 @@ try {
   for (const s of suites) {
     process.stdout.write(`▸ ${s}: preparando banco local… `)
     resetDb()
+    await waitApi()
     const t0 = Date.now()
     let out = ''
     let code = 0
@@ -128,7 +164,7 @@ try {
       console.log(
         out
           .split('\n')
-          .filter((l) => flags.has('--verbose') || l.startsWith('✗'))
+          .filter((l) => flags.has('--verbose') || l.startsWith('✗') || l.startsWith('DIAG'))
           .map((l) => `    ${l}`)
           .join('\n'),
       )

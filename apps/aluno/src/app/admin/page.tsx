@@ -191,6 +191,68 @@ export default async function AdminHome() {
         </section>
       </div>
 
+      <section aria-labelledby="operacao" className="mt-14" data-operacao>
+        <span className="num block text-sm font-semibold text-signal">03</span>
+        <h2 id="operacao" className="text-2xl font-light tracking-tight">
+          Operação dos módulos
+        </h2>
+        <div className="rule-brand mt-2 w-12" />
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <Link href="/admin/professores/a-confirmar" className="glass block rounded-2xl p-5 hover:border-rule-strong" data-indicador-operacao="professores">
+            <span className="text-xs text-muted">Professores nos módulos futuros</span>
+            {o.operations.teachers ? (
+              <>
+                <span className="num mt-1 block text-3xl leading-none font-light" data-valor>
+                  {o.operations.teachers.confirmed}
+                  <span className="text-lg text-muted"> de {o.operations.teachers.total} confirmados</span>
+                </span>
+                <span className="mt-2 block text-xs text-ink-2" data-detalhe>
+                  {n(o.operations.teachers.awaiting, 'aguardando confirmação', 'aguardando confirmação')} ·{' '}
+                  {n(o.operations.teachers.academicTentative, '“a confirmar” na programação', '“a confirmar” na programação')}
+                </span>
+              </>
+            ) : (
+              <span className="mt-1 block text-sm text-muted" data-indisponivel>
+                Informação não disponível: nenhum professor em módulos futuros.
+              </span>
+            )}
+          </Link>
+          <Link href="/admin/pendencias?categoria=materiais" className="glass block rounded-2xl p-5 hover:border-rule-strong" data-indicador-operacao="materiais">
+            <span className="text-xs text-muted">Materiais com falta</span>
+            {o.operations.materials ? (
+              <>
+                <span className="num mt-1 block text-3xl leading-none font-light" data-valor>
+                  {o.operations.materials.missing}
+                </span>
+                <span className="mt-2 block text-xs text-ink-2" data-detalhe>
+                  {n(o.operations.materials.open, 'pendência de material aberta', 'pendências de material abertas')}
+                  {o.operations.materials.unknownQuantity ? ` · ${o.operations.materials.unknownQuantity} sem quantidade informada (não dá para saber se falta)` : ''}
+                </span>
+              </>
+            ) : (
+              <span className="mt-1 block text-sm text-muted" data-indisponivel>
+                Informação não disponível: nenhum material registrado no quadro de pendências.
+              </span>
+            )}
+          </Link>
+          <Link href="/admin/pendencias?categoria=equipamentos" className="glass block rounded-2xl p-5 hover:border-rule-strong" data-indicador-operacao="equipamentos">
+            <span className="text-xs text-muted">Equipamentos pendentes</span>
+            {o.operations.equipment ? (
+              <span className="num mt-1 block text-3xl leading-none font-light" data-valor>
+                {o.operations.equipment.pending}
+              </span>
+            ) : (
+              <span className="mt-1 block text-sm text-muted" data-indisponivel>
+                Informação não disponível: nenhum equipamento registrado no quadro de pendências.
+              </span>
+            )}
+          </Link>
+        </div>
+        <p className="mt-3 text-xs text-muted" data-nota-operacao>
+          Materiais e equipamentos vêm só do quadro de pendências, registrados à mão: não é controle de estoque e ainda não foram conferidos com a planilha-base.
+        </p>
+      </section>
+
       <section aria-labelledby="mapa" className="mt-14 border-t border-rule pt-8">
         <h2 id="mapa" className="eyebrow">
           Todas as áreas do painel

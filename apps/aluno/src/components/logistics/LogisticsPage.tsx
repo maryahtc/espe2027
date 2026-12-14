@@ -1,5 +1,6 @@
 import { EmptyState } from '@portal/ui/empty-state'
 import { PageTitle } from '@portal/ui/section'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { AuthState } from '@/lib/auth/session'
 import { loadLogisticsBoard, type Scope } from '@/lib/logistics/load'
@@ -35,6 +36,11 @@ export async function LogisticsPage({ auth, sp, path, eyebrow }: { auth: AuthSta
   return (
     <>
       <PageTitle eyebrow={eyebrow} title="Professores e logística" lead={lead} />
+      <p className="-mt-2 mb-6">
+        <Link href={`${path}/a-confirmar`} className="text-sm font-semibold underline-offset-4 hover:underline" data-link-confirmacoes>
+          Confirmações pendentes (todos os módulos futuros) →
+        </Link>
+      </p>
       <LogisticsBoardView board={board} path={path} filter={filter} />
     </>
   )

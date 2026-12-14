@@ -7,6 +7,14 @@ import { type AuthState, nextStep, type Role } from './flow'
 export type { AuthState, Role } from './flow'
 export { homeFor, nextStep, safeNext } from './flow'
 
+/** O banco não respondeu ao ler perfil/termo: indisponibilidade temporária, não falta de sessão. */
+export class AuthUnavailableError extends Error {
+  constructor() {
+    super('Portal temporariamente indisponível.')
+    this.name = 'AuthUnavailableError'
+  }
+}
+
 /**
  * Estado da sessão atual.
  * - `null`: ninguém logado.
@@ -20,10 +28,16 @@ export async function loadAuth(): Promise<AuthState | null | 'previa'> {
   if (!data) return null
   const { claims } = data
 
-  const [{ data: profile }, { data: needsTerms }] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: needsTerms, error: termsError }] = await Promise.all([
     supabase.from('profiles').select('role, full_name, display_name, deactivated_at').eq('id', claims.sub).maybeSingle(),
     supabase.rpc('needs_terms_acceptance'),
   ])
+  // Falha do banco NÃO é "sem sessão": antes, a pessoa voltava calada para /entrar (e, se só o termo falhasse,
+  // passava sem a verificação do termo). Agora a falha aparece como indisponibilidade temporária.
+  if (profileError || termsError) {
+    console.error('[sessao] perfil/termo indisponível', profileError?.code ?? termsError?.code)
+    throw new AuthUnavailableError()
+  }
   // Conta desativada pelo admin: tratada como sem sessão (o Auth também bloqueia a entrada).
   if (!profile || profile.deactivated_at) return null
 

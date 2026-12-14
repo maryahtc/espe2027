@@ -54,7 +54,26 @@ qualquer verificação falhar.
 | `pendencias` | Bloco A · B2: quadro de pendências (criar, editar, filtrar, situação, atrasadas no painel, módulo, isolamento por turma, aluno sem acesso, 390 px, sem a migração) |
 | `equipe-operacional` | Bloco A: Equipe operacional (cadastro independente, responsável de pendências, coordenação só vê o nome, contatos só Admin, fora das telas acadêmicas e do site público) |
 | `logistica` | Bloco A · B1: professores e logística (participação, passagem e hospedagem independentes, agenda e contato, painel, coordenação só consulta, programação intacta, 390 px, sem a migração) |
+| `logistica-lote` | Bloco A · B1: edição em vários módulos (tudo começa em "não alterar", prévia sem gravar, confirmação da quantidade, preservar × sobrescrever com confirmação própria, prévia desatualizada recusada, histórico com autor, nada confirmado automaticamente, só Admin, 390 px) |
+| `b3-agenda-indicadores` | Bloco A · B3: atividades na agenda individual, marcas "a confirmar" da programação, lista consolidada de confirmações pendentes, indicadores de confirmados/aguardando, materiais e equipamentos ("informação não disponível" quando não há dado), acesso, 390 px |
+| `seguranca-bloco-a` | Bloco A: sondagens pela API com cada papel — leitura direta, relacionamentos (inclusive em dois níveis), histórico, funções do banco e escrita; localizadores, reservas e comprovantes só para o Admin |
 | `visao-turma` | Etapa 10: Visão da turma/Produção da turma (agregados = soma dos alunos, filtros, turmas, ordenação), produção individual auditada, recusas, estados vazios, 390 px |
+
+## Estabilidade (investigado em 14/12/2026)
+
+A falha intermitente que aparecia em "Minha Produção" (às vezes em outra suíte) era do **ambiente de teste**, não do
+portal: o `supabase db reset` recria o contêiner do Postgres, e o PostgREST (API REST), que continua no ar, fica com
+conexões mortas e tenta reconectar com espera crescente (1, 2, 4, 8, 16, 32 s). Se a suíte começava dentro dessa
+espera, o login era aceito pelo Auth, mas a leitura do perfil falhava e a pessoa voltava calada para `/entrar`;
+a verificação seguinte esperava 30 s por um texto que nunca vinha.
+
+Correções: (1) o runner só segue depois do reset quando a API responde a uma **consulta real** ao banco 3 vezes
+seguidas (`waitApi` em `run.mjs`); (2) `login()` agora **falha com mensagem clara** se continuar em `/entrar`, em vez
+de seguir deslogado; (3) no portal, erro do banco ao carregar o perfil deixou de ser tratado como "sem sessão"
+(ver `lib/auth/session.ts`).
+
+Diagnóstico: `E2E_DIAG=1` imprime linhas `DIAG` com o tempo de cada login e navegação e quanto a API levou para ficar
+pronta; `E2E_SERVER_LOG=/caminho` grava a saída do `next start`.
 
 ## Escrever uma suíte nova
 

@@ -87,8 +87,10 @@ begin
   perform pg_temp.entrar(adm);
   insert into public.faculty_contacts (faculty_id, email, phone, city) values
     (p1, 'p1@teste.invalid', '+55 11 90000-0001', 'Curitiba'), (p2, 'p2@teste.invalid', null, 'Recife'), (p3, 'p3@teste.invalid', null, 'Natal');
-  insert into public.module_faculty_logistics (module_id, faculty_id, participation, travel, travel_locator, travel_responsible_ops_id, lodging, lodging_waiting_on)
-    values (m1, p1, 'confirmado', 'comprada', 'ABC123', ops, 'aguardando_confirmacao', 'UIOA') returning id into l1;
+  insert into public.module_faculty_logistics (module_id, faculty_id, participation, travel, travel_responsible_ops_id, lodging, lodging_waiting_on)
+    values (m1, p1, 'confirmado', 'comprada', ops, 'aguardando_confirmacao', 'UIOA') returning id into l1;
+  insert into public.module_faculty_logistics_restricted (id, travel_locator, travel_receipt_url, lodging_locator)
+    values (l1, 'ABC123', 'https://exemplo.invalid/bilhete', 'RES456');
   insert into public.module_faculty_logistics (module_id, faculty_id) values (m2, p3);
   reset role;
   insert into resultados (teste, passou) values ('Admin cadastra contatos e logística (situações independentes)',
@@ -183,7 +185,7 @@ begin
   ok := false;
   perform pg_temp.entrar(adm);
   begin
-    update public.module_faculty_logistics set travel_receipt_url = 'http://inseguro' where id = l1;
+    update public.module_faculty_logistics_restricted set travel_receipt_url = 'http://inseguro' where id = l1;
   exception when check_violation then ok := true;
   end;
   reset role;
@@ -205,6 +207,134 @@ begin
     (select updated_by from public.module_faculty_logistics where id = l1) = adm
     and (select count(*) from public.change_log where table_name = 'module_faculty_logistics' and row_id = l1::text) >= 1);
   insert into resultados (teste, passou) values ('A programação acadêmica segue intocada', pg_temp.academico() = acad);
+
+  -- ── Dados restritos (localizador, reserva, comprovantes): só o Admin ──
+  perform pg_temp.entrar(c);
+  select count(*) into n from public.module_faculty_logistics_restricted;
+  reset role;
+  insert into resultados (teste, passou) values ('Coordenação da turma NÃO lê localizador, reserva nem comprovantes', n = 0);
+  perform pg_temp.entrar(c);
+  select count(*) into n from public.change_log
+   where table_name = 'module_faculty_logistics_restricted'
+      or changes::text ~ 'ABC123|RES456|exemplo\.invalid';
+  reset role;
+  insert into resultados (teste, passou) values ('Histórico visível à coordenação não contém dados restritos', n = 0);
+  perform pg_temp.entrar(c);
+  update public.module_faculty_logistics_restricted set travel_locator = 'HACK' where id = l1;
+  reset role;
+  ok := false;
+  perform pg_temp.entrar(c);
+  begin
+    insert into public.module_faculty_logistics_restricted (id, travel_locator) values (l1, 'HACK');
+  exception when insufficient_privilege or unique_violation then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('Coordenação não grava dados restritos',
+    ok and (select travel_locator from public.module_faculty_logistics_restricted where id = l1) = 'ABC123');
+  perform pg_temp.entrar(c);
+  select count(*) into n from public.module_faculty_logistics where id = l1 and lodging_waiting_on = 'UIOA' and travel = 'comprada';
+  reset role;
+  insert into resultados (teste, passou) values ('Coordenação continua vendo situações, responsáveis e "aguardando"', n = 1);
+  perform pg_temp.entrar(adm);
+  select count(*) into n from public.module_faculty_logistics_restricted where id = l1 and travel_locator = 'ABC123';
+  reset role;
+  insert into resultados (teste, passou) values ('Admin lê os dados restritos', n = 1);
+  insert into resultados (teste, passou) values ('Histórico dos dados restritos fica sem turma (só o Admin)',
+    (select bool_and(cohort_id is null and module_id is null) from public.change_log where table_name = 'module_faculty_logistics_restricted')
+    and exists (select 1 from public.change_log where table_name = 'module_faculty_logistics_restricted'));
+
+  -- ── Gravação de uma linha (gerais + restritos, atômica) ──
+  ok := false;
+  perform pg_temp.entrar(c);
+  begin
+    perform public.save_module_logistics(jsonb_build_object('module_id', m1, 'faculty_id', p2), '{}'::jsonb);
+  exception when insufficient_privilege then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('save_module_logistics: só o Admin', ok);
+  perform pg_temp.entrar(adm);
+  perform public.save_module_logistics(jsonb_build_object('module_id', m1, 'faculty_id', p2, 'travel', 'comprada'),
+    jsonb_build_object('travel_locator', 'XYZ999'));
+  reset role;
+  insert into resultados (teste, passou) values ('save_module_logistics grava gerais e restritos juntos',
+    (select r.travel_locator || l.travel from public.module_faculty_logistics l join public.module_faculty_logistics_restricted r using (id)
+      where l.module_id = m1 and l.faculty_id = p2) = 'XYZ999comprada');
+  ok := false;
+  perform pg_temp.entrar(adm);
+  begin
+    perform public.save_module_logistics(jsonb_build_object('module_id', m1, 'faculty_id', p2, 'travel', 'cancelada'),
+      jsonb_build_object('travel_receipt_url', 'http://inseguro'));
+  exception when check_violation then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('save_module_logistics é atômica (erro no restrito não grava o geral)',
+    ok and (select travel from public.module_faculty_logistics where module_id = m1 and faculty_id = p2) = 'comprada');
+
+  -- ── Edição em vários módulos ──
+  ok := false;
+  perform pg_temp.entrar(c);
+  begin
+    perform * from public.logistics_bulk_plan(p1, array[m1, m2], 'convidado', null, null, false);
+  exception when insufficient_privilege then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('Edição em lote: só o Admin (prévia)', ok);
+  ok := false;
+  perform pg_temp.entrar(c);
+  begin
+    perform public.logistics_bulk_apply(p1, array[m1, m2], 'convidado', null, null, false, 1);
+  exception when insufficient_privilege then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('Edição em lote: só o Admin (aplicação)', ok);
+  ok := false;
+  perform pg_temp.entrar(adm);
+  begin
+    perform * from public.logistics_bulk_plan(p1, array[m1, m2], null, null, null, false);
+  exception when invalid_parameter_value then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('Edição em lote: todos os campos em "não alterar" é recusado', ok);
+  perform pg_temp.entrar(adm);
+  select string_agg(x.action || ':' || x.new_participation || '/' || x.new_travel || '/' || x.new_lodging, ' ' order by x.action)
+    into acad from public.logistics_bulk_plan(p1, array[m1, m2], null, 'nao_precisa', null, false) x;
+  reset role;
+  insert into resultados (teste, passou) values ('Prévia padrão: preserva o registro existente e cria o que falta sem confirmar nada',
+    acad = 'criar:a_convidar/nao_precisa/a_reservar preservar:confirmado/comprada/aguardando_confirmacao');
+  acad := pg_temp.academico();
+  ok := false;
+  perform pg_temp.entrar(adm);
+  begin
+    perform public.logistics_bulk_apply(p1, array[m1, m2], null, 'nao_precisa', null, false, 2);
+  exception when serialization_failure then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('Aplicação recusa quantidade diferente da prévia e não grava nada',
+    ok and not exists (select 1 from public.module_faculty_logistics where module_id = m2 and faculty_id = p1));
+  ok := false;
+  perform pg_temp.entrar(adm);
+  begin
+    perform public.logistics_bulk_apply(p1, array[m1, m2, '00000000-0000-4000-d000-0000000ff999'::uuid], null, 'nao_precisa', null, false, 1);
+  exception when invalid_parameter_value then ok := true;
+  end;
+  reset role;
+  insert into resultados (teste, passou) values ('Aplicação com módulo inválido não grava nada (atômica)',
+    ok and not exists (select 1 from public.module_faculty_logistics where module_id = m2 and faculty_id = p1));
+  perform pg_temp.entrar(adm);
+  n := public.logistics_bulk_apply(p1, array[m1, m2], null, 'nao_precisa', null, false, 1);
+  reset role;
+  insert into resultados (teste, passou) values ('Aplicação padrão cria 1 e preserva o registro já preenchido',
+    n = 1 and (select travel::text from public.module_faculty_logistics where module_id = m2 and faculty_id = p1) = 'nao_precisa'
+    and (select travel::text from public.module_faculty_logistics where id = l1) = 'comprada');
+  perform pg_temp.entrar(adm);
+  n := public.logistics_bulk_apply(p1, array[m1, m2], 'convidado', null, null, true, 2);
+  reset role;
+  insert into resultados (teste, passou) values ('Sobrescrever (confirmado na prévia) altera só o campo escolhido',
+    n = 2 and (select participation::text || travel::text from public.module_faculty_logistics where id = l1) = 'convidadocomprada');
+  insert into resultados (teste, passou) values ('Edição em lote: histórico com autor em cada linha',
+    (select count(*) from public.change_log where table_name = 'module_faculty_logistics' and actor = adm
+      and module_id in (m1, m2) and changes::text like '%convidado%') >= 2);
+  insert into resultados (teste, passou) values ('Edição em lote não toca na programação acadêmica', pg_temp.academico() = acad);
 end
 $$;
 

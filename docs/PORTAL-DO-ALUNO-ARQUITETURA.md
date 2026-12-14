@@ -2239,16 +2239,65 @@ lida, nunca alterada (verificado nos testes de banco e E2E).
 - `faculty_contacts`: e-mail, telefone, cidade de origem, observações (sem cachê, que fica para a Gestão Financeira).
 - `module_faculty_logistics`, um registro por professor e módulo, com situações independentes:
   participação (a convidar, convidado, confirmado, recusado, cancelado); passagem (não precisa, a providenciar,
-  aguardando confirmação, comprada, cancelada) com chegada/saída, localizador, link do comprovante, responsável,
-  "aguardando quem" e observações; hospedagem (não precisa, a reservar, aguardando confirmação, reservada, cancelada)
-  com hotel, check-in/out, número da reserva, comprovante, responsável, "aguardando quem" e observações.
+  aguardando confirmação, comprada, cancelada) com chegada/saída, responsável, "aguardando quem" e observações;
+  hospedagem (não precisa, a reservar, aguardando confirmação, reservada, cancelada) com hotel, check-in/out,
+  responsável, "aguardando quem" e observações.
+- **Dados restritos ao Admin (decisão de 14/12/2026):** localizador, link do comprovante da passagem, número da
+  reserva e link do comprovante da hospedagem ficam numa tabela separada, `module_faculty_logistics_restricted`
+  (1:1 com o registro principal), cuja RLS é só `is_admin()`. Assim não vazam por nenhum caminho indireto: leitura
+  direta, relacionamento (`select=*,module_faculty_logistics_restricted(*)`, inclusive em dois níveis), histórico
+  (o `change_log` dessa tabela não tem turma nem módulo → só o Admin lê) ou função do banco (as três funções novas
+  são `security invoker` e recusam quem não é Admin). A migração ainda não foi aplicada em produção, então a
+  separação foi feita no próprio arquivo `20261124120000` (nenhum dado existente é afetado).
+- Coordenação da própria turma consulta: confirmação do professor, situações de passagem e hospedagem, chegada e
+  saída, hotel, check-in/out, responsáveis, "aguardando quem", observações e a agenda do professor no módulo.
+  A tela mostra "Localizadores, números de reserva e comprovantes ficam só com o Admin."
+- Gravação pelo Admin: função `save_module_logistics(p_row, p_restricted)` grava as duas partes numa transação.
 - Permissões: Admin vê e edita; coordenação ativa consulta (só leitura) a logística dos módulos e os contatos dos
   professores ligados à turma que coordena; aluno e visitante nada; ninguém exclui. Histórico no `change_log`
-  (contatos: só o Admin lê).
+  (contatos e dados restritos: só o Admin lê).
 - Telas: `/admin/professores` (quadro por módulo: próximos 4, futuros ou todos; filtros "com pendência", "aguardando
   terceiros", "resolvidas"), `/admin/professores/[id]` (agenda e contato), `/coordenacao/professores` (consulta).
   Professores do módulo = equipe + atividades + quem já tem registro de logística.
 - Painel do Admin: "N professores a confirmar" e "N passagens e N hospedagens pendentes" para módulos que começam em
   até 45 dias, com quantos aguardam terceiros.
-- Testes: banco `rls_logistica.sql` (22) e `rls_equipe_operacional.sql` (15); unitários `logistics-model.test.ts`;
-  E2E `logistica` (27) e `equipe-operacional` (21).
+- **Edição em vários módulos (aprovada em 14/12/2026):** `/admin/professores/[id]/varios-modulos`, só Admin.
+  Escolher módulos (um a um, "os da agenda", todos, nenhum) e, para participação, passagem e hospedagem, uma
+  situação ou "Não alterar" (padrão). Registros existentes são **preservados** por padrão; sobrescrever exige marcar a
+  opção e uma confirmação própria. Sempre há **prévia** (nada gravado) com a ação por módulo (criar, atualizar,
+  preservar, sem mudança) e o total; aplicar exige confirmar a quantidade. Funções `logistics_bulk_plan` (prévia) e
+  `logistics_bulk_apply` (recalcula a prévia e recusa se a quantidade mudou — operação atômica). Cada registro
+  criado ou alterado vai para o histórico com o autor. Registros novos começam pendentes (a convidar / a
+  providenciar / a reservar): **nada é confirmado nem dispensado automaticamente**.
+- Testes: banco `rls_logistica.sql` (41) e `rls_equipe_operacional.sql` (15); unitários `logistics-model.test.ts`;
+  E2E `logistica` (28), `logistica-lote` (22), `seguranca-bloco-a` (30) e `equipe-operacional` (21).
+
+
+## Autossuficiência do Admin · Bloco A — B3: agenda, confirmações e indicadores (EM DESENVOLVIMENTO, só local)
+
+Aprovado em 14/12/2026. **Sem migração nova**: só lê o que B1, B2 e a programação acadêmica já gravam.
+Não é controle de estoque (a Gestão Operacional e Financeira segue no roadmap separado).
+
+- **Agenda individual** (`/admin/professores/[id]` e consulta da coordenação): cada módulo lista as atividades do
+  professor (data, período, horário, título, tipo, papel), com a marca **"a confirmar"** quando a equipe ou a
+  atividade está marcada como provisória na programação (`module_staff.tentative`, `session_faculty.tentative`).
+- **Confirmações pendentes** (`/admin/professores/a-confirmar`, `/coordenacao/professores/a-confirmar`): lista
+  consolidada por módulo futuro de quem ainda não confirmou (a convidar / convidado) e de quem tem programação
+  "a confirmar", com o motivo de cada um e as contagens.
+- **Painel do Admin — "Operação dos módulos":** professores confirmados × total e aguardando; programação a confirmar;
+  materiais em falta (pendências de materiais com quantidade necessária maior que a disponível) e equipamentos
+  pendentes (pendências de equipamentos em aberto). Sem dado, o indicador diz **"Informação não disponível"** em vez
+  de zero; quantidades não informadas são contadas à parte. Nota fixa: os números vêm das pendências cadastradas e
+  ainda não foram conferidos com a planilha-base.
+- Testes: unitários `operations-model.test.ts`; E2E `b3-agenda-indicadores` (23).
+
+
+## Estabilidade da sessão (14/12/2026)
+
+Investigação da falha intermitente das regressões (ver `e2e/README.md`, "Estabilidade"): a causa era o ambiente de
+teste (PostgREST reconectando depois do `db reset`), mas revelou um defeito real do portal: se o banco falhasse ao
+ler o perfil ou o termo, `loadAuth` tratava como "sem sessão" — a pessoa com senha correta voltava calada para
+`/entrar`, e se só a leitura do termo falhasse, o termo deixava de ser exigido. Agora a falha gera
+`AuthUnavailableError`: no login aparece "Sua senha foi aceita, mas o portal não conseguiu carregar seu perfil
+agora…", e nas páginas uma tela "Não foi possível carregar esta página agora" com "Tentar de novo" (`app/error.tsx`).
+Isso também cobre o primeiro acesso depois de o Supabase Free acordar de uma pausa.

@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from '@portal/db/server'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { clearSimulation, getSimulation, updateSimulation } from '@/lib/simulation/session'
-import { loadAuth, nextStep, requireSignedIn, safeNext } from './session'
+import { AuthUnavailableError, loadAuth, nextStep, requireSignedIn, safeNext } from './session'
 
 export type FormState = { erro?: string; aviso?: string; email?: string } | undefined
 
@@ -27,11 +27,19 @@ async function client() {
 }
 
 /** Depois de um passo concluído, lê a sessão atualizada e segue para o próximo (termo → destino). */
-async function continueTo(next: unknown): Promise<never> {
-  const auth = await loadAuth()
+async function continueTo(next: unknown): Promise<FormState> {
+  let auth: Awaited<ReturnType<typeof loadAuth>>
+  try {
+    auth = await loadAuth()
+  } catch (e) {
+    if (e instanceof AuthUnavailableError) return { erro: UNAVAILABLE }
+    throw e
+  }
   if (!auth || auth === 'previa') redirect('/entrar')
   redirect(nextStep(auth, next))
 }
+
+const UNAVAILABLE = 'Sua senha foi aceita, mas o portal não conseguiu carregar seu perfil agora. Aguarde alguns segundos e tente de novo.'
 
 export async function signIn(_: FormState, formData: FormData): Promise<FormState> {
   const email = text(formData, 'email').toLowerCase()
@@ -46,7 +54,8 @@ export async function signIn(_: FormState, formData: FormData): Promise<FormStat
     // Mensagem única: não revela se o e-mail existe.
     return { erro: 'E-mail ou senha incorretos.', email }
   }
-  return continueTo(formData.get('next'))
+  const r = await continueTo(formData.get('next'))
+  return r && { ...r, email }
 }
 
 export async function signOut(): Promise<never> {

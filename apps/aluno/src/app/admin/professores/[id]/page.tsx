@@ -15,7 +15,7 @@ import { createSupabaseServerClient } from '@portal/db/server'
 export const metadata: Metadata = { title: 'Agenda do professor' }
 
 /** Agenda de um professor nos módulos (equipe, atividades, participação e logística) e o contato (só Admin). */
-export default async function TeacherAgendaPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function TeacherAgendaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const auth = await requireUser(['admin'])
   if (!auth) notFound()
   const { id } = await params
@@ -28,6 +28,8 @@ export default async function TeacherAgendaPage({ params }: { params: Promise<{ 
     loadLogisticsBoard(auth, { scope: 'todos', facultyId: id }),
   ])
   if (!f || !board) notFound()
+  const lote = (await searchParams).lote
+  const applied = typeof lote === 'string' && /^\d+$/.test(lote) ? Number(lote) : null
   return (
     <div data-agenda-professor={id}>
       <Link href="/admin/professores" className="text-sm text-muted hover:text-ink">
@@ -49,8 +51,18 @@ export default async function TeacherAgendaPage({ params }: { params: Promise<{ 
         </ActionForm>
         <p className="mt-3 text-xs text-muted">A coordenação das turmas em que este professor atua consulta o contato; edição só pelo Admin. Cachê fica para a Gestão Financeira.</p>
       </details>
-      <h2 className="mt-10 text-2xl font-light tracking-tight">Módulos</h2>
+      <div className="mt-10 flex flex-wrap items-end justify-between gap-3">
+        <h2 className="text-2xl font-light tracking-tight">Módulos</h2>
+        <Link href={`/admin/professores/${id}/varios-modulos`} className="glass inline-flex min-h-10 items-center rounded-full px-4 text-sm font-semibold" data-link-lote>
+          Definir em vários módulos
+        </Link>
+      </div>
       <div className="rule-brand mt-2 mb-6 w-12" />
+      {applied != null ? (
+        <p role="status" className="mb-4 text-sm" data-aviso-lote>
+          ✓ {applied} {applied === 1 ? 'registro atualizado' : 'registros atualizados'} em vários módulos. As mudanças estão no histórico.
+        </p>
+      ) : null}
       {board.modules.length ? (
         <LogisticsBoardView board={board} path={`/admin/professores/${id}`} filter="todas" />
       ) : (

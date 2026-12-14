@@ -135,3 +135,18 @@ export function situation(l: Logistics): Situation {
   if (waitingOnOthers(l)) return 'aguardando'
   return 'pendente'
 }
+
+export type PendingReason = 'a_convidar' | 'convidado' | 'programacao'
+/**
+ * Por que um professor está na lista de confirmações pendentes: participação ainda não confirmada (a convidar ou
+ * convidado, inclusive sem registro) e/ou marcado "a confirmar" na programação acadêmica. Quem recusou ou foi
+ * cancelado não entra.
+ */
+export function pendingReasons(r: { logistics: Pick<Logistics, 'participation'>; tentative: { staff: boolean; sessions: number } }): PendingReason[] {
+  const l = r.logistics
+  if (isOut(l)) return []
+  const out: PendingReason[] = []
+  if (l.participation === 'a_convidar' || l.participation === 'convidado') out.push(l.participation)
+  if (r.tentative.staff || r.tentative.sessions > 0) out.push('programacao')
+  return out
+}

@@ -109,23 +109,39 @@ export async function launch() {
   return chromium.launch({ executablePath: chromiumPath() })
 }
 
-/** Entra com uma conta de teste. phone=true → iPhone 13 (390 px). */
+// Diagnóstico (E2E_DIAG=1): linhas "DIAG …" com tempos de login e de navegação, para investigar lentidão.
+const T0 = Date.now()
+const diag = (msg) => {
+  if (process.env.E2E_DIAG) console.log(`DIAG +${((Date.now() - T0) / 1000).toFixed(1)}s ${msg}`)
+}
+
+/** Entra com uma conta de teste. phone=true → iPhone 13 (390 px). Falha de login é erro (nunca segue deslogado). */
 export async function login(browser, email, { phone = true } = {}) {
   const p = await (await browser.newContext(phone ? { ...devices['iPhone 13'] } : { viewport: { width: 1360, height: 900 } })).newPage()
   p.on('dialog', (d) => d.accept())
+  const s = Date.now()
   await p.goto(`${APP}/entrar`)
   await p.fill('input[name=email]', email)
   await p.fill('input[name=senha]', SENHA)
   await p.click('button[type=submit]')
   await p.waitForURL((x) => !x.href.includes('/entrar'), { timeout: 20000 }).catch(() => {})
   await p.waitForLoadState('networkidle')
+  const secs = ((Date.now() - s) / 1000).toFixed(1)
+  diag(`login ${email} ${secs}s → ${new URL(p.url()).pathname}`)
+  if (p.url().includes('/entrar')) {
+    const alert = await p.locator('[role=alert]').allInnerTexts().catch(() => [])
+    throw new Error(`Login de ${email} não concluiu em ${secs}s (continua em /entrar${alert.length ? `: ${alert.join(' / ')}` : ''})`)
+  }
   return p
 }
 
 /** Abre uma página e devolve o status HTTP. */
 export async function go(page, path) {
+  const s = Date.now()
   const r = await page.goto(`${APP}${path}`)
+  const nav = Date.now() - s
   await page.waitForLoadState('networkidle')
+  diag(`go ${path} ${r?.status()} navegação ${(nav / 1000).toFixed(1)}s, até ociosa ${((Date.now() - s) / 1000).toFixed(1)}s${new URL(page.url()).pathname !== path.split('?')[0] ? ` → ${new URL(page.url()).pathname}` : ''}`)
   return r?.status()
 }
 export const settle = async (page) => {

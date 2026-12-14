@@ -23,14 +23,26 @@ export type Database = {
                   Relationships: []
                 },"module_faculty_logistics": {
                   Row: {
-                    "answered_on": string | null,"check_in": string | null,"check_out": string | null,"created_at": string,"created_by": string | null,"faculty_id": string,"id": string,"invited_on": string | null,"lodging": Database["public"]["Enums"]["lodging_status"],"lodging_locator": string | null,"lodging_name": string | null,"lodging_notes": string | null,"lodging_receipt_url": string | null,"lodging_responsible_id": string | null,"lodging_responsible_ops_id": string | null,"lodging_waiting_on": string | null,"module_id": string,"notes": string | null,"participation": Database["public"]["Enums"]["participation_status"],"travel": Database["public"]["Enums"]["travel_status"],"travel_arrival": string | null,"travel_departure": string | null,"travel_locator": string | null,"travel_notes": string | null,"travel_receipt_url": string | null,"travel_responsible_id": string | null,"travel_responsible_ops_id": string | null,"travel_waiting_on": string | null,"updated_at": string,"updated_by": string | null
+                    "answered_on": string | null,"check_in": string | null,"check_out": string | null,"created_at": string,"created_by": string | null,"faculty_id": string,"id": string,"invited_on": string | null,"lodging": Database["public"]["Enums"]["lodging_status"],"lodging_name": string | null,"lodging_notes": string | null,"lodging_responsible_id": string | null,"lodging_responsible_ops_id": string | null,"lodging_waiting_on": string | null,"module_id": string,"notes": string | null,"participation": Database["public"]["Enums"]["participation_status"],"travel": Database["public"]["Enums"]["travel_status"],"travel_arrival": string | null,"travel_departure": string | null,"travel_notes": string | null,"travel_responsible_id": string | null,"travel_responsible_ops_id": string | null,"travel_waiting_on": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "answered_on"?: string | null,"check_in"?: string | null,"check_out"?: string | null,"created_at"?: string,"created_by"?: string | null,"faculty_id": string,"id"?: string,"invited_on"?: string | null,"lodging"?: Database["public"]["Enums"]["lodging_status"],"lodging_locator"?: string | null,"lodging_name"?: string | null,"lodging_notes"?: string | null,"lodging_receipt_url"?: string | null,"lodging_responsible_id"?: string | null,"lodging_responsible_ops_id"?: string | null,"lodging_waiting_on"?: string | null,"module_id": string,"notes"?: string | null,"participation"?: Database["public"]["Enums"]["participation_status"],"travel"?: Database["public"]["Enums"]["travel_status"],"travel_arrival"?: string | null,"travel_departure"?: string | null,"travel_locator"?: string | null,"travel_notes"?: string | null,"travel_receipt_url"?: string | null,"travel_responsible_id"?: string | null,"travel_responsible_ops_id"?: string | null,"travel_waiting_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "answered_on"?: string | null,"check_in"?: string | null,"check_out"?: string | null,"created_at"?: string,"created_by"?: string | null,"faculty_id": string,"id"?: string,"invited_on"?: string | null,"lodging"?: Database["public"]["Enums"]["lodging_status"],"lodging_name"?: string | null,"lodging_notes"?: string | null,"lodging_responsible_id"?: string | null,"lodging_responsible_ops_id"?: string | null,"lodging_waiting_on"?: string | null,"module_id": string,"notes"?: string | null,"participation"?: Database["public"]["Enums"]["participation_status"],"travel"?: Database["public"]["Enums"]["travel_status"],"travel_arrival"?: string | null,"travel_departure"?: string | null,"travel_notes"?: string | null,"travel_responsible_id"?: string | null,"travel_responsible_ops_id"?: string | null,"travel_waiting_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "answered_on"?: string | null,"check_in"?: string | null,"check_out"?: string | null,"created_at"?: string,"created_by"?: string | null,"faculty_id"?: string,"id"?: string,"invited_on"?: string | null,"lodging"?: Database["public"]["Enums"]["lodging_status"],"lodging_locator"?: string | null,"lodging_name"?: string | null,"lodging_notes"?: string | null,"lodging_receipt_url"?: string | null,"lodging_responsible_id"?: string | null,"lodging_responsible_ops_id"?: string | null,"lodging_waiting_on"?: string | null,"module_id"?: string,"notes"?: string | null,"participation"?: Database["public"]["Enums"]["participation_status"],"travel"?: Database["public"]["Enums"]["travel_status"],"travel_arrival"?: string | null,"travel_departure"?: string | null,"travel_locator"?: string | null,"travel_notes"?: string | null,"travel_receipt_url"?: string | null,"travel_responsible_id"?: string | null,"travel_responsible_ops_id"?: string | null,"travel_waiting_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "answered_on"?: string | null,"check_in"?: string | null,"check_out"?: string | null,"created_at"?: string,"created_by"?: string | null,"faculty_id"?: string,"id"?: string,"invited_on"?: string | null,"lodging"?: Database["public"]["Enums"]["lodging_status"],"lodging_name"?: string | null,"lodging_notes"?: string | null,"lodging_responsible_id"?: string | null,"lodging_responsible_ops_id"?: string | null,"lodging_waiting_on"?: string | null,"module_id"?: string,"notes"?: string | null,"participation"?: Database["public"]["Enums"]["participation_status"],"travel"?: Database["public"]["Enums"]["travel_status"],"travel_arrival"?: string | null,"travel_departure"?: string | null,"travel_notes"?: string | null,"travel_responsible_id"?: string | null,"travel_responsible_ops_id"?: string | null,"travel_waiting_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: []
+                },"module_faculty_logistics_restricted": {
+                  Row: {
+                    "id": string,"lodging_locator": string | null,"lodging_receipt_url": string | null,"travel_locator": string | null,"travel_receipt_url": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "id": string,"lodging_locator"?: string | null,"lodging_receipt_url"?: string | null,"travel_locator"?: string | null,"travel_receipt_url"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "id"?: string,"lodging_locator"?: string | null,"lodging_receipt_url"?: string | null,"travel_locator"?: string | null,"travel_receipt_url"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: []
                 },"ops_people": {
@@ -1338,6 +1350,17 @@ isOneToOne: false
                            },
 "admin_person_footprint":
 { Args: { "p_user_id": string }; Returns: Json
+                           },
+"logistics_bulk_apply":
+{ Args: { "p_expected": number; "p_faculty_id": string; "p_lodging": Database["public"]["Enums"]["lodging_status"] | null; "p_module_ids": string[]; "p_overwrite": boolean; "p_participation": Database["public"]["Enums"]["participation_status"] | null; "p_travel": Database["public"]["Enums"]["travel_status"] | null }; Returns: number
+                           },
+"logistics_bulk_plan":
+{ Args: { "p_faculty_id": string; "p_lodging": Database["public"]["Enums"]["lodging_status"] | null; "p_module_ids": string[]; "p_overwrite"?: boolean; "p_participation": Database["public"]["Enums"]["participation_status"] | null; "p_travel": Database["public"]["Enums"]["travel_status"] | null }; Returns: {
+              "action": string,"cur_lodging": Database["public"]["Enums"]["lodging_status"] | null,"cur_participation": Database["public"]["Enums"]["participation_status"] | null,"cur_travel": Database["public"]["Enums"]["travel_status"] | null,"module_id": string,"new_lodging": Database["public"]["Enums"]["lodging_status"],"new_participation": Database["public"]["Enums"]["participation_status"],"new_travel": Database["public"]["Enums"]["travel_status"]
+            }[]
+                           },
+"save_module_logistics":
+{ Args: { "p_restricted": Json; "p_row": Json }; Returns: string
                            },
 "bootstrap_first_admin":
 { Args: { "p_email": string }; Returns: string

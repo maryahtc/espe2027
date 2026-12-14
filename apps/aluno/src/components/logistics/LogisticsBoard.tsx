@@ -4,6 +4,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { ActionForm } from '@/components/admin/academic/ActionForm'
 import { Input, Select, TextArea } from '@/components/admin/academic/ui'
+import { ACTIVITY_LABEL, PERIOD_LABEL } from '@/lib/academic/model'
 import { formatDayMonth, year } from '@/lib/dates'
 import { saveLogistics } from '@/lib/logistics/actions'
 import type { LogisticsBoard as Board, ModuleLogistics, PersonOption, TeacherRow } from '@/lib/logistics/load'
@@ -90,8 +91,8 @@ function LogisticsForm({ row, people }: { row: TeacherRow; people: PersonOption[
           <Input label="Saída" name="saida" type="datetime-local" defaultValue={l.travelDeparture?.slice(0, 16) ?? ''} />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Input label="Localizador" name="localizador" maxLength={100} defaultValue={l.travelLocator ?? ''} />
-          <Input label="Comprovante (link https://)" name="passagem_comprovante" type="url" maxLength={500} defaultValue={l.travelReceiptUrl ?? ''} />
+          <Input label="Localizador (só Admin)" name="localizador" maxLength={100} defaultValue={l.travelLocator ?? ''} />
+          <Input label="Comprovante, link https:// (só Admin)" name="passagem_comprovante" type="url" maxLength={500} defaultValue={l.travelReceiptUrl ?? ''} />
           <ResponsibleSelect name="passagem_responsavel" label="Responsável pela providência" value={l.travelResponsible} people={people} />
           <Input label="Aguardando quem" name="passagem_aguardando" maxLength={200} defaultValue={l.travelWaitingOn ?? ''} placeholder="Ex.: UIOA, agência" />
         </div>
@@ -106,8 +107,8 @@ function LogisticsForm({ row, people }: { row: TeacherRow; people: PersonOption[
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input label="Hotel" name="hotel" maxLength={200} defaultValue={l.lodgingName ?? ''} />
-          <Input label="Número da reserva" name="reserva" maxLength={100} defaultValue={l.lodgingLocator ?? ''} />
-          <Input label="Comprovante (link https://)" name="hospedagem_comprovante" type="url" maxLength={500} defaultValue={l.lodgingReceiptUrl ?? ''} />
+          <Input label="Número da reserva (só Admin)" name="reserva" maxLength={100} defaultValue={l.lodgingLocator ?? ''} />
+          <Input label="Comprovante, link https:// (só Admin)" name="hospedagem_comprovante" type="url" maxLength={500} defaultValue={l.lodgingReceiptUrl ?? ''} />
           <ResponsibleSelect name="hospedagem_responsavel" label="Responsável pela providência" value={l.lodgingResponsible} people={people} />
           <Input label="Aguardando quem" name="hospedagem_aguardando" maxLength={200} defaultValue={l.lodgingWaitingOn ?? ''} placeholder="Ex.: UIOA, hotel" />
         </div>
@@ -163,7 +164,29 @@ function Row({ row, board, peopleName }: { row: TeacherRow; board: Board; people
           </>
         )}
         {l.id ? null : <Chip tone="muted">sem registro</Chip>}
+        {row.tentative.staff || row.tentative.sessions ? (
+          <Chip tone="waiting" data-a-confirmar-programacao>
+            A confirmar na programação
+            {row.tentative.sessions ? ` · ${n(row.tentative.sessions, 'atividade', 'atividades')}` : ''}
+            {row.tentative.staff ? ' · equipe' : ''}
+          </Chip>
+        ) : null}
       </div>
+      {row.activities.length ? (
+        <ul className="mt-2 space-y-0.5 text-xs" data-atividades-professor>
+          {row.activities.map((a, i) => (
+            <li key={`${a.date}-${a.title}-${i}`} className="flex flex-wrap gap-x-2" data-atividade data-a-confirmar={a.tentative ? '1' : undefined}>
+              <span className="num font-semibold text-ink-2">
+                {a.date ? formatDayMonth(a.date) : 'sem data'} · {a.startsAt ? a.startsAt.slice(0, 5) : PERIOD_LABEL[a.period]}
+              </span>
+              <span className="min-w-0 break-words">
+                {a.title} <span className="text-muted">· {ACTIVITY_LABEL[a.type]}{a.role === 'apoio' ? ' · apoio' : ''}</span>
+                {a.tentative ? <span className="font-semibold text-[var(--brand)]"> · a confirmar</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {out ? null : (
         <div className="mt-2 space-y-0.5">
           {detail('Passagem', [
@@ -269,6 +292,11 @@ export function LogisticsBoardView({ board, path, filter }: { board: Board; path
           </Link>
         ))}
       </nav>
+      {board.admin ? null : (
+        <p className="mt-3 text-xs text-muted" data-aviso-restritos>
+          Localizadores, números de reserva e comprovantes ficam só com o Admin.
+        </p>
+      )}
 
       <form action={path} className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4" data-filtros-logistica>
         {board.cohorts.length > 1 ? (

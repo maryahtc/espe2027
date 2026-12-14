@@ -4,6 +4,7 @@ import { cohortModules, today } from '@/lib/academic/load'
 import { requireUser } from '@/lib/auth/session'
 import { LOGISTICS_WINDOW_DAYS } from '@/lib/admin/attention'
 import { loadLogisticsBoard } from '@/lib/logistics/load'
+import { loadOperationsIndicators, type OperationsIndicators } from './operations'
 import { loadTaskStatuses } from '@/lib/tasks/load'
 import { type TaskCounts, taskCounts } from '@/lib/tasks/model'
 import { workflowsReady } from '@/lib/workflows/schema'
@@ -26,6 +27,8 @@ export type AdminOverview = {
   nextModule: { id: string; label: string; title: string; start: string; cohortName: string } | null
   /** Quadro de pendências (null = banco ainda sem o quadro). */
   tasks: TaskCounts | null
+  /** B3: professores (confirmados × aguardando), materiais com falta e equipamentos pendentes. */
+  operations: OperationsIndicators
   attention: AttentionItem[]
 }
 
@@ -34,7 +37,12 @@ export async function loadAdminOverview(): Promise<AdminOverview | null> {
   const supabase = await createSupabaseServerClient()
   if (!auth || !supabase) return null
   const now = today()
-  const [wf, taskRows, lgBoard] = await Promise.all([workflowsReady(), loadTaskStatuses(), loadLogisticsBoard(auth, { scope: 'futuros', withinDays: LOGISTICS_WINDOW_DAYS })])
+  const [wf, taskRows, lgBoard, operations] = await Promise.all([
+    workflowsReady(),
+    loadTaskStatuses(),
+    loadLogisticsBoard(auth, { scope: 'futuros', withinDays: LOGISTICS_WINDOW_DAYS }),
+    loadOperationsIndicators(auth),
+  ])
   const tasks = taskRows ? taskCounts(taskRows, now) : null
   const [{ data: cohorts }, { data: people }, { data: enr }, { data: contents }, { data: ct }, { data: procs }, { data: ann }, { data: flows }] = await Promise.all([
     supabase.from('cohorts').select('id, name, status'),
@@ -78,6 +86,7 @@ export async function loadAdminOverview(): Promise<AdminOverview | null> {
     proceduresActive: (procs ?? []).length,
     announcementsLive: (ann ?? []).length,
     tasks,
+    operations,
     nextModule: next ? { id: next.id, label: next.label, title: next.title, start: next.start, cohortName: cohortName.get(next.cohortId) ?? '' } : null,
     attention: attentionItems({
       today: now,
