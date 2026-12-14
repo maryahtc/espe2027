@@ -6,7 +6,7 @@ as demais são trabalho de desenvolvimento, que não avança para produção sem
 | Semana | Período | O quê | Quem | Depende de |
 |---|---|---|---|---|
 | 1 | 14–18/12 | **Bloco A pronto para publicar** (local): privacidade dos dados de viagem, edição em vários módulos, B3 (agenda, confirmações, indicadores), backup diário preparado, falha intermitente das regressões explicada e corrigida | Claude | — (entregue em 14/12) |
-| 1 | **até 18/12** | Reativar o banco de produção; decidir sobre o plano Pro; configurar o ambiente `backup` do GitHub (chave age + segredos); autorizar migrações B2/B1, correção do histórico e deploy | **Maryah** | — |
+| 1 | **até 18/12** | Reativar o banco de produção; decidir sobre o plano Pro; configurar os segredos de backup do GitHub (chave age + segredos); autorizar migrações B2/B1, correção do histórico e deploy | **Maryah** | — |
 | 2 | 21–23/12 | Publicação do Bloco A pelo roteiro `docs/PUBLICACAO-BLOCO-A.md` (backup validado → conferência → migrações → deploy → testes de fumaça com as contas reais); primeira execução da rotina de backup | Claude + Maryah | Autorizações acima |
 | 3 | 24/12–03/01 | Recesso. Rotina de backup diária em observação (aviso de falha por e-mail/issue). Sem publicações. | — | Plano Pro (sem ele, risco de nova pausa por inatividade) |
 | 4–5 | 04–15/01 | **Bloco B — planilha → portal:** repetir a comparação de `DIVERGENCIAS-PLANILHA-PORTAL.md`; decisões item a item; **carga inicial** dos dados operacionais (professores, logística, pendências) por roteiro com prévia e conferência; correções acadêmicas autorizadas | Claude + **Maryah** | Autorização da carga inicial e das alterações acadêmicas |

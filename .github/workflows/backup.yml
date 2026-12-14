@@ -1,19 +1,27 @@
 # Backup diário do Portal Conexo: banco (lógico, completo) + arquivos do Storage, com TESTE DE RESTAURAÇÃO isolado
-# a cada execução e o pacote CIFRADO (age) guardado como artefato do GitHub por 30 dias.
+# a cada execução e o pacote CIFRADO (age) guardado como artefato do GitHub: cópia diária por 30 dias e, no dia 1º
+# de cada mês, também uma cópia mensal por 365 dias (12 meses). A cópia mensal de 365 dias exige o repositório
+# PRIVADO com a retenção de artefatos em 400 dias (Settings → Actions → General); no repositório público o GitHub
+# limita a retenção.
 #
-# ATENÇÃO — o repositório é PÚBLICO: os logs das execuções são públicos e qualquer pessoa com conta no GitHub pode
+# Se o repositório for público: os logs das execuções são públicos e qualquer pessoa com conta no GitHub pode
 # baixar os artefatos. Por isso: (1) nada é cifrado com chave que esteja aqui — só a chave PÚBLICA age está no
 # GitHub; a privada fica com a Maryah, fora do GitHub; (2) o pacote só é enviado se estiver cifrado; (3) os logs
 # mostram apenas contagens e impressões digitais (hashes), nunca nomes, e-mails ou senhas; (4) a senha do banco é
 # mascarada antes de qualquer comando.
 #
-# Só roda depois de estar na branch PADRÃO do repositório (regra do GitHub para "schedule") e com o ambiente
-# "backup" configurado (segredos e variáveis) — passo a passo em ops/backup/README.md.
+# Só roda depois de estar na branch PADRÃO do repositório (regra do GitHub para "schedule") e com os segredos e
+# variáveis do repositório cadastrados — passo a passo em ops/backup/README.md.
 name: Backup diário (Conexo)
 on:
   schedule:
     - cron: '17 6 * * *' # todo dia, 03:17 em Brasília
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      mensal:
+        description: 'Guardar também como cópia mensal (365 dias)'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -23,8 +31,6 @@ jobs:
   backup:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    # Segredos ficam no AMBIENTE "backup", liberado só para a branch padrão: um workflow em outra branch não lê.
-    environment: backup
     steps:
       - name: Conferir configuração (sem mostrar valores)
         env:
@@ -32,7 +38,7 @@ jobs:
           RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
           set -euo pipefail
-          test -n "$SUPABASE_DB_URL" || { echo "::error::Segredo SUPABASE_DB_URL ausente no ambiente 'backup'"; exit 1; }
+          test -n "$SUPABASE_DB_URL" || { echo "::error::Segredo SUPABASE_DB_URL ausente"; exit 1; }
           case "$RECIPIENT" in age1*) ;; *) echo "::error::Variável BACKUP_AGE_RECIPIENT ausente ou não é chave pública age"; exit 1;; esac
           # Mascara a senha isoladamente (o GitHub só mascara o segredo inteiro).
           # Mascara as duas formas: como está na URL (%40…) e decodificada.
@@ -95,6 +101,23 @@ jobs:
             ${{ runner.temp }}/${{ env.NAME }}.tar.gz.age
             ${{ runner.temp }}/${{ env.NAME }}.sha256
           retention-days: 30
+          if-no-files-found: error
+          compression-level: 0
+      - name: Cópia mensal (dia 1º)
+        id: mensal
+        run: |
+          if [ "$(date -u +%d)" = "01" ] || [ "${{ github.event_name }}" = "workflow_dispatch" -a "${{ inputs.mensal }}" = "true" ]; then
+            echo "sim=1" >> "$GITHUB_OUTPUT"
+            echo "- Cópia mensal: sim (retenção de 365 dias)" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.mensal.outputs.sim == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mensal-${{ env.NAME }}
+          path: |
+            ${{ runner.temp }}/${{ env.NAME }}.tar.gz.age
+            ${{ runner.temp }}/${{ env.NAME }}.sha256
+          retention-days: 365
           if-no-files-found: error
           compression-level: 0
 

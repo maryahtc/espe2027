@@ -123,7 +123,7 @@ Cadastrar a primeira pendência real e a primeira pessoa da Equipe operacional s
 1. **Banco de produção hibernado** — reativar (passo 0). Sem isso nada é conferível nem publicável.
 2. **Autorizações da Maryah ainda não dadas:** migrações em produção (passos 3–4), correção dos 2 registros no
    histórico (passo 5) e deploy (passo 7).
-3. **Backup do dia com restauração validada** (passo 1) — exige a senha do banco no ambiente `backup` do GitHub (ou
+3. **Backup do dia com restauração validada** (passo 1) — exige a senha do banco nos segredos do repositório no GitHub (ou
    rodar à mão no computador da Maryah).
 4. Recomendado, não bloqueante: decisão sobre o plano Pro antes de 11/02/2027 (evita nova pausa).
 

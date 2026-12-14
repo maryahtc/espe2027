@@ -13,7 +13,7 @@ arquivos do Storage, **prova que o backup restaura** num ambiente isolado e guar
 
 | Arquivo | O que faz |
 |---|---|
-| `.github/workflows/backup.yml` | Rotina diária (03:17, Brasília): banco + Storage → teste de restauração isolado → cifra → artefato de 30 dias. Falha abre uma issue genérica e dispara o e-mail do GitHub. |
+| `.github/workflows/backup.yml` | Rotina diária (03:17, Brasília): banco + Storage → teste de restauração isolado → cifra → cópia diária (30 dias) e, no dia 1º, cópia mensal (365 dias). Falha abre uma issue genérica e dispara o e-mail do GitHub. |
 | `backup.sh` | Gera `roles.sql`, `schema.sql`, `data.sql` (oficiais do `supabase db dump`), o histórico de migrações, a impressão digital e `SHA256SUMS`. Só **lê** o banco. |
 | `storage-backup.sh` | Baixa todos os arquivos de todos os buckets pelo protocolo S3 do Storage (chaves só de Storage). Só **lê**. |
 | `restore-test.sh` | Sobe um Supabase **isolado e vazio** (portas 55320–55329), aplica as migrações do repositório até a versão do backup, carrega os dados e exige **impressão digital idêntica**. Nunca toca em produção. |
@@ -27,10 +27,9 @@ Nenhum valor abaixo vai para arquivo, chat ou commit. Tudo é colado direto nas 
 1. **Par de chaves de cifra (no seu computador).** `age-keygen -o conexo-backup-chave.txt`. O arquivo tem a chave
    **privada** (linha `AGE-SECRET-KEY-…`) e mostra a **pública** (`age1…`). Guarde o arquivo inteiro no cofre de
    senhas **e** numa cópia offline (pendrive em local seguro). Sem ele, nenhum backup pode ser aberto.
-2. **Ambiente protegido no GitHub.** Repositório → Settings → Environments → *New environment* → nome `backup`.
-   Em *Deployment branches and tags*, escolha *Selected branches* e libere **só a branch padrão**. (Sem revisores
-   obrigatórios: senão a rotina agendada fica esperando aprovação.) Crie o ambiente **antes** da primeira execução.
-3. **Segredos e variáveis do ambiente `backup`:**
+2. **Repositório privado e retenção.** Com o repositório privado: Settings → Actions → General → *Artifact and log
+   retention* → **400 dias** (o padrão é menor e limitaria a cópia mensal de 365 dias).
+3. **Segredos e variáveis do repositório** (Settings → Secrets and variables → Actions; abas *Secrets* e *Variables*):
    | Tipo | Nome | Valor |
    |---|---|---|
    | Secret | `SUPABASE_DB_URL` | Supabase → Connect → *Session pooler* (IPv4), com a senha do banco. |
@@ -53,10 +52,17 @@ Com o projeto **hibernado** a rotina falha (não conecta) — e o aviso de falha
 
 ## Retenção
 
-- **GitHub:** cada execução fica 30 dias (artefato apagado automaticamente depois).
-- **Cópia mensal fora do GitHub:** no 1º dia útil do mês, baixar o backup mais recente e guardar (ainda cifrado) no
-  Drive da Conexo ou num disco cifrado. Manter 12 meses e apagar os mais antigos — contém dados pessoais (LGPD: guardar
-  só o necessário).
+- **30 cópias diárias:** cada execução fica 30 dias como artefato e é apagada automaticamente depois.
+- **12 cópias mensais:** no dia 1º, a mesma execução guarda também `mensal-…` por 365 dias.
+- **Cópia independente do Supabase:** os artefatos ficam no GitHub, fora da conta Supabase. Como segunda cópia fora
+  das duas plataformas, no 1º dia útil do mês baixar a cópia mensal (ainda cifrada) para o Drive da Conexo. Manter 12
+  meses e apagar as mais antigas — contém dados pessoais (LGPD: guardar só o necessário).
+- **Espaço e custo (14/12/2026):** banco de 15 MB (a maior parte é estrutura interna do Supabase), Storage vazio; cada
+  pacote cifrado deve ter poucos MB. 30 diárias + 12 mensais ≈ 42 pacotes, bem abaixo dos 500 MB de armazenamento de
+  Actions do plano gratuito do GitHub. Tempo de execução estimado de 10 a 15 min/dia ≈ 300–450 min/mês, dentro dos
+  2.000 min/mês gratuitos para repositório privado. **Custo previsto: zero.** Quando houver fotos de casos no Storage,
+  conferir o tamanho do pacote no resumo da execução; passando de ~10 MB, a cópia dos arquivos deve ir para um destino
+  próprio (decisão futura).
 - **Antes de cada publicação:** rodar a rotina manualmente e anotar o nome do artefato no registro da publicação.
 
 ## Abrir um backup (e teste mensal de recuperação)
@@ -95,7 +101,7 @@ Storage**. Com a estrutura vinda das migrações e só os dados do dump, a impre
 
 ## Segurança (conferido em 14/12/2026)
 
-- Senha do banco: só no segredo do ambiente `backup`; mascarada também isoladamente; nenhum passo usa `set -x`.
+- Senha do banco: só nos segredos do repositório no GitHub; mascarada também isoladamente; nenhum passo usa `set -x`.
 - Logs: só contagens, impressões digitais (hashes), tamanho e SHA-256 do pacote. Nenhum nome, e-mail ou dado.
 - Artefato: só o `.tar.gz.age` e seu `.sha256`; o passo de envio recusa um arquivo que não comece com o cabeçalho age.
 - O pacote em claro só existe no disco temporário do runner (descartado ao fim da execução) e é apagado após cifrar.
