@@ -36,6 +36,12 @@ describe('Admin · Precisa da sua atenção — regras objetivas', () => {
     expect(items).toEqual([{ kind: 'convite', tone: 'pendencia', text: '2 convites ainda não aceitos', href: '/admin/alunos', when: 'o mais antigo há 8 dias' }])
   })
 
+  it('idade do convite conta o dia de São Paulo, não o de UTC (convite das 22h30 de Brasília)', () => {
+    // 2027-01-08T01:30Z = 07/01 às 22h30 em São Paulo. Cortando a data em UTC daria 08/01 (um dia a menos).
+    const items = attentionItems(base({ people: [{ invited_at: '2027-01-08T01:30:00Z', last_sign_in_at: null, deactivated_at: null }] }))
+    expect(items[0]?.when).toBe('o mais antigo há 3 dias')
+  })
+
   it('preparação: obrigatória em rascunho (pendência) × nenhuma preparação (editorial), só módulos publicados nos próximos 30 dias', () => {
     const items = attentionItems(
       base({

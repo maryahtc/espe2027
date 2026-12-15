@@ -27,6 +27,14 @@ export function fromUtc(ms: number): CivilDate {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
+/**
+ * Dia civil em São Paulo de um instante (timestamptz do banco, ex.: "2026-12-12T00:30:00+00:00").
+ * Cortar a string ISO (`.slice(0, 10)`) dá o dia em UTC — entre 21h e meia-noite de Brasília isso é o dia seguinte.
+ */
+export function civilDateInSaoPaulo(instant: string | Date): CivilDate {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(instant))
+}
+
 export function addDays(date: CivilDate, days: number): CivilDate {
   return fromUtc(toUtc(date) + days * 86_400_000)
 }

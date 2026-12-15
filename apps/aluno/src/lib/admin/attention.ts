@@ -7,7 +7,7 @@
  *   workflows em rascunho).
  * Procedimento sem conteúdo vinculado NÃO é pendência.
  */
-import { addDays, daysBetween } from '@/lib/dates'
+import { addDays, civilDateInSaoPaulo, daysBetween } from '@/lib/dates'
 
 export type AttentionKind = 'pendencia-atrasada' | 'professores-a-confirmar' | 'logistica-pendente' | 'convite' | 'preparacao-rascunho' | 'sem-preparacao' | 'conteudo-sem-tema' | 'modulo-sem-professor' | 'workflow-rascunho'
 export type AttentionItem = { kind: AttentionKind; tone: 'pendencia' | 'editorial'; text: string; href: string; when?: string; action?: string }
@@ -70,7 +70,7 @@ export function attentionItems(input: AttentionInput): AttentionItem[] {
   // 1. Convites pendentes: convidado, nunca entrou, não desativado.
   const pending = input.people.filter((p) => p.invited_at && !p.last_sign_in_at && !p.deactivated_at)
   if (pending.length) {
-    const oldest = pending.map((p) => p.invited_at!.slice(0, 10)).sort()[0]!
+    const oldest = pending.map((p) => civilDateInSaoPaulo(p.invited_at!)).sort()[0]!
     const days = daysBetween(oldest, today)
     out.push({
       kind: 'convite',

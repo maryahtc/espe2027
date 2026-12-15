@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  civilDateInSaoPaulo,
   addDays,
   daysBetween,
   formatLongDay,
@@ -10,6 +11,12 @@ import {
 } from '@/lib/dates'
 
 describe('datas civis', () => {
+  it('civilDateInSaoPaulo: dia de Brasília de um instante (inclusive à noite, quando UTC já virou o dia)', () => {
+    expect(civilDateInSaoPaulo('2026-12-15T00:06:00Z')).toBe('2026-12-14')
+    expect(civilDateInSaoPaulo('2026-12-15T03:00:00Z')).toBe('2026-12-15')
+    expect(civilDateInSaoPaulo('2026-12-14T23:00:00+00:00')).toBe('2026-12-14')
+  })
+
   it('formata intervalos no mesmo mês, entre meses e de um dia', () => {
     expect(formatRange('2028-03-16', '2028-03-18')).toBe('16–18 mar 2028')
     expect(formatRange('2028-03-30', '2028-04-01')).toBe('30 mar – 1 abr 2028')
